@@ -1,0 +1,8 @@
+node_modules
+dist
+client/dist
+.git
+.env
+.env.local
+*.log
+coverage

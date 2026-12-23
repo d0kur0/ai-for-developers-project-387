@@ -1,0 +1,48 @@
+{
+  "name": "ai-for-developers-project-387",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "generate:openapi": "tsp compile api/main.tsp --config api/tspconfig.yaml",
+    "generate:sdk": "openapi-typescript api/generated/openapi.yaml -o client/src/api/schema.d.ts",
+    "generate": "npm run generate:openapi && npm run generate:sdk",
+    "dev:server": "tsx watch server/src/index.ts",
+    "dev:client": "vite --config client/vite.config.ts",
+    "build:client": "vite build --config client/vite.config.ts",
+    "build:server": "tsc -p server/tsconfig.json",
+    "build": "npm run generate && npm run build:client && npm run build:server",
+    "start": "node dist/server/index.js",
+    "typecheck": "tsc -p server/tsconfig.json --noEmit && tsc -p client/tsconfig.json --noEmit",
+    "lint": "eslint server/src client/src tests --ignore-pattern \"client/src/api/schema.d.ts\"",
+    "test": "vitest run",
+    "check": "npm run generate && npm run lint && npm run typecheck && npm run test && npm run build:client && npm run build:server"
+  },
+  "dependencies": {
+    "express": "^5.1.0",
+    "openapi-fetch": "^0.13.8",
+    "react": "^19.1.0",
+    "react-dom": "^19.1.0"
+  },
+  "devDependencies": {
+    "@eslint/js": "^9.25.0",
+    "@types/express": "^5.0.1",
+    "@types/node": "^22.15.0",
+    "@types/react": "^19.1.2",
+    "@types/react-dom": "^19.1.2",
+    "@types/supertest": "^6.0.3",
+    "@typespec/compiler": "^1.0.0",
+    "@typespec/http": "^1.0.0",
+    "@typespec/openapi3": "^1.0.0",
+    "@vitejs/plugin-react": "^4.4.1",
+    "eslint": "^9.25.0",
+    "globals": "^16.0.0",
+    "openapi-typescript": "^7.8.0",
+    "supertest": "^7.1.0",
+    "tsx": "^4.19.4",
+    "typescript": "^5.8.3",
+    "typescript-eslint": "^8.31.1",
+    "vite": "^6.3.5",
+    "vitest": "^3.1.3"
+  }
+}

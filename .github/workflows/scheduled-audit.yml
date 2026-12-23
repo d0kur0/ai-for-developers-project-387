@@ -1,0 +1,61 @@
+name: Scheduled Audit
+
+on:
+  schedule:
+    - cron: '0 6 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  issues: write
+
+concurrency:
+  group: scheduled-audit
+  cancel-in-progress: false
+
+jobs:
+  audit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+
+      - name: Collect health and test audit report
+        run: |
+          mkdir -p /tmp/audit-report
+          npm ci
+          npm run check > /tmp/audit-report/check.log 2>&1 || true
+          echo "Audit date: $(date -u +%Y-%m-%dT%H:%M:%SZ)" > /tmp/audit-report/summary.txt
+          if [ -n "${{ vars.APP_URL }}" ]; then
+            curl -sS -o /dev/null -w "APP_URL HTTP %{http_code}\n" "${{ vars.APP_URL }}" >> /tmp/audit-report/summary.txt || echo "APP_URL unreachable" >> /tmp/audit-report/summary.txt
+          else
+            echo "APP_URL not configured" >> /tmp/audit-report/summary.txt
+          fi
+
+      - name: Upload audit report artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: audit-report-${{ github.run_id }}
+          path: /tmp/audit-report/
+
+      - name: Install OpenCode CLI
+        if: env.HAS_KEY == 'true'
+        env:
+          HAS_KEY: ${{ secrets.OPENCODE_API_KEY != '' }}
+        run: npm install --global @opencode/cli@2.5.1
+
+      - name: Analyze report and create issue for new findings
+        if: env.HAS_KEY == 'true'
+        env:
+          HAS_KEY: ${{ secrets.OPENCODE_API_KEY != '' }}
+          OPENCODE_API_KEY: ${{ secrets.OPENCODE_API_KEY }}
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          OPENCODE_CONFIG_CONTENT: '{"permissions":[{"action":"question","resource":"*","effect":"deny"}]}'
+        run: |
+          opencode run --standalone --auto --archived --model opencode/deepseek-v4.1-flash \
+            "Прочитай /tmp/audit-report/summary.txt и /tmp/audit-report/check.log. Проверь открытые issue с меткой audit. Если есть новая проблема, создай отдельный issue с описанием проблемы, предлагаемым действием и ссылкой на прогон ${RUN_URL}. Не создавай дубликаты."

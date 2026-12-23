@@ -1,0 +1,48 @@
+name: Auto Review
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened]
+
+permissions:
+  contents: read
+  issues: read
+  actions: read
+  checks: read
+  statuses: read
+  pull-requests: write
+
+concurrency:
+  group: review-pr-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  review:
+    if: >-
+      github.event.pull_request.head.repo.full_name == github.repository &&
+      (github.event.pull_request.author_association == 'OWNER' ||
+       github.event.pull_request.author_association == 'MEMBER' ||
+       github.event.pull_request.author_association == 'COLLABORATOR')
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+
+      - name: Install OpenCode CLI
+        run: npm install --global @opencode/cli@2.5.1
+
+      - name: Run independent read-only review
+        env:
+          OPENCODE_API_KEY: ${{ secrets.OPENCODE_API_KEY }}
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          OPENCODE_CONFIG_CONTENT: '{"permissions":[{"action":"question","resource":"*","effect":"deny"},{"action":"edit","resource":"*","effect":"deny"},{"action":"write","resource":"*","effect":"deny"}]}'
+        run: |
+          opencode run --standalone --auto --archived --model opencode/deepseek-v4.1-flash \
+            "Прочитай REVIEW.md, AGENTS.md и проверь PR #${PR_NUMBER} командами gh pr view, gh pr diff и gh pr checks без конвейеров. Подготовь краткое ревью по критериям из REVIEW.md и опубликуй его командой gh pr comment ${PR_NUMBER}."

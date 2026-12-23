@@ -1,0 +1,47 @@
+name: Auto Triage
+
+on:
+  issues:
+    types: [opened]
+
+permissions:
+  contents: read
+  issues: write
+
+concurrency:
+  group: triage-${{ github.event.issue.number }}
+  cancel-in-progress: false
+
+jobs:
+  triage:
+    if: >-
+      github.actor != 'github-actions[bot]' &&
+      github.event.issue.user.type != 'Bot' &&
+      (github.event.issue.author_association == 'OWNER' ||
+       github.event.issue.author_association == 'MEMBER' ||
+       github.event.issue.author_association == 'COLLABORATOR') &&
+      !contains(github.event.issue.labels.*.name, 'ticket') &&
+      !contains(github.event.issue.labels.*.name, 'spec')
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+
+      - name: Install OpenCode CLI and skills
+        run: |
+          npm install --global @opencode/cli@2.5.1
+          npx --yes skills@latest add mattpocock/skills --skill '*' --agent opencode --global --yes
+
+      - name: Triage incoming issue
+        env:
+          OPENCODE_API_KEY: ${{ secrets.OPENCODE_API_KEY }}
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          OPENCODE_CONFIG_CONTENT: '{"permissions":[{"action":"question","resource":"*","effect":"deny"}]}'
+          ISSUE_NUMBER: ${{ github.event.issue.number }}
+        run: |
+          opencode run --standalone --auto --archived --model opencode/deepseek-v4.1-flash \
+            "Прочитай AGENTS.md, GLOSSARY.md и issue #${ISSUE_NUMBER}. Сделай предварительный разбор обращения, проверь существующий код и оставь комментарий с вопросами и предложением следующего шага. Код не изменяй."
