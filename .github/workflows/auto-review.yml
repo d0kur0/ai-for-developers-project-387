@@ -44,5 +44,5 @@ jobs:
           PR_NUMBER: ${{ github.event.pull_request.number }}
           OPENCODE_CONFIG_CONTENT: '{"permissions":[{"action":"question","resource":"*","effect":"deny"},{"action":"edit","resource":"*","effect":"deny"},{"action":"write","resource":"*","effect":"deny"}]}'
         run: |
-          opencode run --standalone --auto --archived --model opencode/deepseek-v4.1-flash \
+          opencode run --standalone --auto --archived --model opencode/deepseek-v4.1-flash-free \
             "Прочитай REVIEW.md, AGENTS.md и проверь PR #${PR_NUMBER} командами gh pr view, gh pr diff и gh pr checks без конвейеров. Подготовь краткое ревью по критериям из REVIEW.md и опубликуй его командой gh pr comment ${PR_NUMBER}."

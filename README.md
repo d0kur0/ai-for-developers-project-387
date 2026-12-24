@@ -35,7 +35,7 @@ docker run --rm -p 8080:8080 -e PORT=8080 call-booking-advanced
 
 ## Автоматизация и воркфлоу GitHub Actions
 
-Все прогоны доступны на вкладке [Actions](https://github.com/d0kur0/ai-for-developers-project-387/actions). Используемая модель: `opencode/deepseek-v4.1-flash` (ключ в секрете `OPENCODE_API_KEY`; токен для веток/PR — `AGENT_GITHUB_TOKEN`; комментарии и issue — `GITHUB_TOKEN`).
+Все прогоны доступны на вкладке [Actions](https://github.com/d0kur0/ai-for-developers-project-387/actions). Используемая модель: `opencode/deepseek-v4.1-flash-free` (ключ в секрете `OPENCODE_API_KEY`; токен для веток/PR — `AGENT_GITHUB_TOKEN`; комментарии и issue — `GITHUB_TOKEN`).
 
 | Воркфлоу | Событие | Назначение | Команды вызова / фильтры |
 | --- | --- | --- | --- |

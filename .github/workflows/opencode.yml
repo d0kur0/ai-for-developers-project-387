@@ -129,7 +129,7 @@ jobs:
             PROMPT="${PROMPT} Контекст комментария к строке diff: файл ${DIFF_PATH}, строка ${DIFF_LINE}. Diff hunk: ${DIFF_HUNK}."
           fi
           PROMPT="${PROMPT} Команда пользователя: ${COMMENT_BODY}. Опубликуй ответ комментарием в #${TARGET_NUMBER} через gh (используя GH_TOKEN) со ссылкой на запуск Actions ${RUN_URL}. При отправке веток/PR используй AGENT_GITHUB_TOKEN."
-          opencode run --standalone --auto --archived --model opencode/deepseek-v4.1-flash "$PROMPT"
+          opencode run --standalone --auto --archived --model opencode/deepseek-v4.1-flash-free "$PROMPT"
 
       - name: Publish stop reason without model (limit_exhausted / infra / timeout / agent_failed)
         if: always() && (steps.budget.outputs.allowed == 'false' || steps.preflight.outputs.ok == 'false' || steps.setup_cli.outcome == 'failure' || steps.run_agent.outcome == 'failure' || steps.run_agent.outcome == 'cancelled')

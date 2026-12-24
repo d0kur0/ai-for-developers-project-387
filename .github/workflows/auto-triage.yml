@@ -43,5 +43,5 @@ jobs:
           OPENCODE_CONFIG_CONTENT: '{"permissions":[{"action":"question","resource":"*","effect":"deny"}]}'
           ISSUE_NUMBER: ${{ github.event.issue.number }}
         run: |
-          opencode run --standalone --auto --archived --model opencode/deepseek-v4.1-flash \
+          opencode run --standalone --auto --archived --model opencode/deepseek-v4.1-flash-free \
             "Прочитай AGENTS.md, GLOSSARY.md и issue #${ISSUE_NUMBER}. Сделай предварительный разбор обращения, проверь существующий код и оставь комментарий с вопросами и предложением следующего шага. Код не изменяй."
