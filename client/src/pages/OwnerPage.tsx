@@ -21,6 +21,7 @@ export const OwnerPage: React.FC = () => {
   const [durationMinutes, setDurationMinutes] = useState('30');
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [successMessage, setSuccessMessage] = useState<string | null>(null);
+  const [cancellingId, setCancellingId] = useState<string | null>(null);
 
   const loadData = async () => {
     const [bRes, etRes] = await Promise.all([
@@ -34,6 +35,31 @@ export const OwnerPage: React.FC = () => {
   useEffect(() => {
     void loadData();
   }, []);
+
+  const handleCancelBooking = async (bookingId: string) => {
+    setErrorMessage(null);
+    setSuccessMessage(null);
+    setCancellingId(bookingId);
+
+    try {
+      const { error } = await apiClient.DELETE('/bookings/{bookingId}', {
+        params: { path: { bookingId } },
+      });
+
+      if (error) {
+        setErrorMessage(error.message ?? 'Не удалось отменить бронирование.');
+        await loadData();
+        return;
+      }
+
+      setSuccessMessage('Бронирование отменено.');
+      await loadData();
+    } catch {
+      setErrorMessage('Не удалось отменить бронирование. Проверьте соединение и попробуйте ещё раз.');
+    } finally {
+      setCancellingId(null);
+    }
+  };
 
   const handleCreateEventType = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -64,6 +90,16 @@ export const OwnerPage: React.FC = () => {
 
   return (
     <div>
+      {errorMessage && (
+        <div className="alert alert-error" role="alert">
+          {errorMessage}
+        </div>
+      )}
+      {successMessage && (
+        <div className="alert alert-success" role="status">
+          {successMessage}
+        </div>
+      )}
       <section className="card">
         <h2>Предстоящие встречи</h2>
         {bookings.length === 0 ? (
@@ -79,10 +115,20 @@ export const OwnerPage: React.FC = () => {
                   </div>
                   {b.notes && <div className="muted">Комментарий: {b.notes}</div>}
                 </div>
-                <div>
+                <div className="booking-actions">
                   <span className="badge">
                     {formatDateTime(b.startAt)} — {formatDateTime(b.endAt)} (МСК)
                   </span>
+                  <button
+                    type="button"
+                    className="btn btn-danger"
+                    data-testid={`cancel-booking-${b.id}`}
+                    aria-label={`Отменить встречу ${b.eventTypeTitle} (${b.guestName})`}
+                    disabled={cancellingId === b.id}
+                    onClick={() => void handleCancelBooking(b.id)}
+                  >
+                    {cancellingId === b.id ? 'Отмена…' : 'Отменить'}
+                  </button>
                 </div>
               </div>
             ))}
@@ -92,16 +138,6 @@ export const OwnerPage: React.FC = () => {
 
       <section className="card">
         <h2>Создать тип встречи</h2>
-        {errorMessage && (
-          <div className="alert alert-error" role="alert">
-            {errorMessage}
-          </div>
-        )}
-        {successMessage && (
-          <div className="alert alert-success" role="status">
-            {successMessage}
-          </div>
-        )}
         <form className="form-grid" onSubmit={(e) => void handleCreateEventType(e)}>
           <div className="field">
             <label htmlFor="et-id">Идентификатор (id)</label>

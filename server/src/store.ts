@@ -299,4 +299,23 @@ export class BookingStore {
     this.bookings.push(booking);
     return booking;
   }
+
+  cancelBooking(bookingId: string): void {
+    const index = this.bookings.findIndex((b) => b.id === bookingId);
+    if (index === -1) {
+      throw new DomainError(404, 'BOOKING_NOT_FOUND', `Бронирование "${bookingId}" не найдено.`);
+    }
+
+    const booking = this.bookings[index];
+    const nowMs = this.nowFn().getTime();
+    if (Date.parse(booking.startAt) <= nowMs) {
+      throw new DomainError(
+        409,
+        'BOOKING_NOT_CANCELLABLE',
+        'Нельзя отменить уже начавшуюся или прошедшую встречу.',
+      );
+    }
+
+    this.bookings.splice(index, 1);
+  }
 }

@@ -112,4 +112,14 @@ interface Bookings {
     @statusCode statusCode: 409;
     @body body: ErrorResponse;
   };
+
+  @delete @route("/{bookingId}") cancel(@path bookingId: string): {
+    @statusCode statusCode: 204;
+  } | {
+    @statusCode statusCode: 404;
+    @body body: ErrorResponse;
+  } | {
+    @statusCode statusCode: 409;
+    @body body: ErrorResponse;
+  };
 }
