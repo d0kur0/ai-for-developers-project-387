@@ -48,6 +48,7 @@ export const OwnerPage: React.FC = () => {
 
       if (error) {
         setErrorMessage(error.message ?? 'Не удалось отменить бронирование.');
+        await loadData();
         return;
       }
 

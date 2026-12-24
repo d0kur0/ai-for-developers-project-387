@@ -183,4 +183,43 @@ test.describe('End-to-end booking flow against real server', () => {
     );
     await expect(bookingRow).toBeVisible();
   });
+
+  test('owner sees cancellation error, refreshed list, and preserved alert after failed cancel', async ({
+    page,
+  }) => {
+    const slotsRes = await page.request.get('/api/event-types/intro-30/slots');
+    expect(slotsRes.ok()).toBeTruthy();
+    const slotsBody = (await slotsRes.json()) as { slots: { startAt: string }[] };
+    const slot = slotsBody.slots[slotsBody.slots.length - 2];
+    expect(slot).toBeTruthy();
+
+    const createRes = await page.request.post('/api/bookings', {
+      data: {
+        eventTypeId: 'intro-30',
+        guestName: 'Мария Соколова',
+        guestEmail: 'maria@example.com',
+        startAt: slot.startAt,
+      },
+    });
+    expect(createRes.ok()).toBeTruthy();
+    const booking = (await createRes.json()) as { id: string };
+
+    await page.goto('/owner');
+    const bookingRow = page.locator('.booking-row', { hasText: 'Мария Соколова' });
+    await expect(bookingRow).toBeVisible();
+
+    // The booking is already gone on the server (e.g. cancelled in another tab),
+    // so the owner's DELETE returns 404 and the UI must refresh stale list data.
+    const cancelOnServer = await page.request.delete(`/api/bookings/${booking.id}`);
+    expect(cancelOnServer.status()).toBe(204);
+
+    await bookingRow.getByRole('button', { name: 'Отменить' }).click();
+
+    const errorAlert = page.getByRole('alert');
+    await expect(errorAlert).toBeVisible();
+    await expect(errorAlert).toContainText('не найдено');
+    await expect(bookingRow).toHaveCount(0);
+    // Error text must stay visible after the list refresh completes.
+    await expect(errorAlert).toBeVisible();
+  });
 });
