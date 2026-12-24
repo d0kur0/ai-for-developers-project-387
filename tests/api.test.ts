@@ -171,3 +171,149 @@ describe('Booking API contract and domain rules', () => {
     expect(outsideWorkHours.status).toBe(400);
   });
 });
+
+describe('Booking cancellation API', () => {
+  it('cancels an upcoming booking, frees its slot, and allows booking it again', async () => {
+    const store = new BookingStore({ now: FIXED_NOW });
+    const app = createApp({ store });
+
+    const created = await request(app).post('/api/bookings').send({
+      eventTypeId: 'consultation-60',
+      guestName: 'Анна',
+      guestEmail: 'anna@example.com',
+      startAt: '2026-12-24T07:00:00.000Z', // 10:00-11:00 MSK
+    });
+    expect(created.status).toBe(201);
+
+    const cancelRes = await request(app).delete(`/api/bookings/${created.body.id}`);
+    expect(cancelRes.status).toBe(204);
+    expect(cancelRes.text).toBe('');
+
+    const ownerList = await request(app).get('/api/bookings');
+    expect(ownerList.status).toBe(200);
+    expect(ownerList.body).toHaveLength(0);
+
+    const slotsRes = await request(app).get('/api/event-types/consultation-60/slots');
+    expect(slotsRes.status).toBe(200);
+    const starts = slotsRes.body.slots.map((slot: { startAt: string }) => slot.startAt);
+    expect(starts).toContain('2026-12-24T07:00:00.000Z');
+
+    const rebook = await request(app).post('/api/bookings').send({
+      eventTypeId: 'consultation-60',
+      guestName: 'Мария',
+      guestEmail: 'maria@example.com',
+      startAt: '2026-12-24T07:00:00.000Z',
+    });
+    expect(rebook.status).toBe(201);
+  });
+
+  it('returns 404 BOOKING_NOT_FOUND for unknown and already cancelled bookings', async () => {
+    const store = new BookingStore({ now: FIXED_NOW });
+    const app = createApp({ store });
+
+    const unknown = await request(app).delete('/api/bookings/unknown-booking-id');
+    expect(unknown.status).toBe(404);
+    expect(unknown.body.code).toBe('BOOKING_NOT_FOUND');
+    expect(unknown.body.message).toBeTruthy();
+
+    const created = await request(app).post('/api/bookings').send({
+      eventTypeId: 'intro-30',
+      guestName: 'Борис',
+      guestEmail: 'boris@example.com',
+      startAt: '2026-12-24T08:00:00.000Z',
+    });
+    expect(created.status).toBe(201);
+
+    const firstCancel = await request(app).delete(`/api/bookings/${created.body.id}`);
+    expect(firstCancel.status).toBe(204);
+
+    const repeatedCancel = await request(app).delete(`/api/bookings/${created.body.id}`);
+    expect(repeatedCancel.status).toBe(404);
+    expect(repeatedCancel.body.code).toBe('BOOKING_NOT_FOUND');
+    expect(repeatedCancel.body.message).toBeTruthy();
+  });
+
+  it('returns 409 BOOKING_NOT_CANCELLABLE for a booking that has already started and keeps it', async () => {
+    let now = new Date('2026-12-24T05:00:00.000Z');
+    const store = new BookingStore({ now: () => now });
+    const app = createApp({ store });
+
+    const created = await request(app).post('/api/bookings').send({
+      eventTypeId: 'consultation-60',
+      guestName: 'Анна',
+      guestEmail: 'anna@example.com',
+      startAt: '2026-12-24T07:00:00.000Z', // 10:00-11:00 MSK
+    });
+    expect(created.status).toBe(201);
+
+    // At startAt the meeting has already started: cancellation must be rejected.
+    now = new Date('2026-12-24T07:00:00.000Z');
+    const cancelRes = await request(app).delete(`/api/bookings/${created.body.id}`);
+    expect(cancelRes.status).toBe(409);
+    expect(cancelRes.body.code).toBe('BOOKING_NOT_CANCELLABLE');
+    expect(cancelRes.body.message).toBeTruthy();
+
+    const ownerList = await request(app).get('/api/bookings');
+    expect(ownerList.body.some((b: { id: string }) => b.id === created.body.id)).toBe(true);
+  });
+
+  it('keeps other bookings and intersection/adjacency rules after cancelling one booking', async () => {
+    const store = new BookingStore({ now: FIXED_NOW });
+    const app = createApp({ store });
+
+    const first = await request(app).post('/api/bookings').send({
+      eventTypeId: 'intro-30',
+      guestName: 'Первый',
+      guestEmail: 'first@example.com',
+      startAt: '2026-12-24T07:00:00.000Z', // 10:00-10:30 MSK
+    });
+    const cancelled = await request(app).post('/api/bookings').send({
+      eventTypeId: 'intro-30',
+      guestName: 'Второй',
+      guestEmail: 'second@example.com',
+      startAt: '2026-12-24T07:30:00.000Z', // 10:30-11:00 MSK, adjacent to first
+    });
+    const third = await request(app).post('/api/bookings').send({
+      eventTypeId: 'intro-30',
+      guestName: 'Третий',
+      guestEmail: 'third@example.com',
+      startAt: '2026-12-24T09:00:00.000Z', // 12:00-12:30 MSK
+    });
+    expect(first.status).toBe(201);
+    expect(cancelled.status).toBe(201);
+    expect(third.status).toBe(201);
+
+    const cancelRes = await request(app).delete(`/api/bookings/${cancelled.body.id}`);
+    expect(cancelRes.status).toBe(204);
+
+    const remaining = await request(app).get('/api/bookings');
+    expect(remaining.status).toBe(200);
+    expect(remaining.body.map((b: { id: string }) => b.id)).toEqual([
+      first.body.id,
+      third.body.id,
+    ]);
+
+    // Overlap with a remaining booking is still rejected.
+    const overlap = await request(app).post('/api/bookings').send({
+      eventTypeId: 'consultation-60',
+      guestName: 'Четвёртый',
+      guestEmail: 'fourth@example.com',
+      startAt: '2026-12-24T07:00:00.000Z', // 10:00-11:00 MSK overlaps first 10:00-10:30
+    });
+    expect(overlap.status).toBe(409);
+    expect(overlap.body.code).toBe('SLOT_CONFLICT');
+
+    // The cancelled slot is available again and adjacency to the remaining booking is allowed.
+    const slotsRes = await request(app).get('/api/event-types/intro-30/slots');
+    const starts = slotsRes.body.slots.map((slot: { startAt: string }) => slot.startAt);
+    expect(starts).toContain('2026-12-24T07:30:00.000Z');
+
+    const adjacent = await request(app).post('/api/bookings').send({
+      eventTypeId: 'intro-30',
+      guestName: 'Пятый',
+      guestEmail: 'fifth@example.com',
+      startAt: '2026-12-24T07:30:00.000Z',
+    });
+    expect(adjacent.status).toBe(201);
+  });
+});

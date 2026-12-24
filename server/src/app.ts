@@ -56,6 +56,15 @@ export function createApp(options?: CreateAppOptions): Express {
     }
   });
 
+  app.delete('/api/bookings/:bookingId', (req, res, next) => {
+    try {
+      store.cancelBooking(req.params.bookingId);
+      res.status(204).send();
+    } catch (err) {
+      next(err);
+    }
+  });
+
   const candidates = [
     options?.staticDir,
     path.resolve(__dirname, '../../client/dist'),
