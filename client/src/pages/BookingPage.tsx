@@ -71,11 +71,18 @@ export const BookingPage: React.FC = () => {
     };
   }, []);
 
-  const loadSlots = async (eventType: EventType) => {
+  const loadSlots = async (
+    eventType: EventType,
+    options?: { preserveError?: boolean; preserveConfirmation?: boolean; preferredDay?: string },
+  ) => {
     setSelectedEventType(eventType);
     setSelectedSlot(null);
-    setConfirmedBooking(null);
-    setErrorMessage(null);
+    if (!options?.preserveConfirmation) {
+      setConfirmedBooking(null);
+    }
+    if (!options?.preserveError) {
+      setErrorMessage(null);
+    }
     setLoadingSlots(true);
 
     const { data, error } = await apiClient.GET('/event-types/{eventTypeId}/slots', {
@@ -84,13 +91,22 @@ export const BookingPage: React.FC = () => {
 
     setLoadingSlots(false);
     if (error || !data) {
-      setErrorMessage(error?.message ?? 'Не удалось загрузить свободные слоты.');
+      if (!options?.preserveError) {
+        setErrorMessage(error?.message ?? 'Не удалось загрузить свободные слоты.');
+      }
       return;
     }
 
     setSlotsData(data);
-    const firstSlot = data.slots[0];
-    setSelectedDay(firstSlot ? formatDayKey(firstSlot.startAt, data.timezone) : '');
+    const hasPreferredDay =
+      options?.preferredDay &&
+      data.slots.some((s) => formatDayKey(s.startAt, data.timezone) === options.preferredDay);
+    if (hasPreferredDay && options?.preferredDay) {
+      setSelectedDay(options.preferredDay);
+    } else {
+      const firstSlot = data.slots[0];
+      setSelectedDay(firstSlot ? formatDayKey(firstSlot.startAt, data.timezone) : '');
+    }
   };
 
   const slotsByDay = useMemo(() => {
@@ -112,6 +128,7 @@ export const BookingPage: React.FC = () => {
     e.preventDefault();
     if (!selectedEventType || !selectedSlot) return;
 
+    const currentDay = selectedDay;
     setSubmitting(true);
     setErrorMessage(null);
 
@@ -127,8 +144,9 @@ export const BookingPage: React.FC = () => {
 
     setSubmitting(false);
     if (error || !data) {
+      setConfirmedBooking(null);
       setErrorMessage(error?.message ?? 'Не удалось забронировать слот.');
-      await loadSlots(selectedEventType);
+      await loadSlots(selectedEventType, { preserveError: true, preferredDay: currentDay });
       return;
     }
 
@@ -137,6 +155,7 @@ export const BookingPage: React.FC = () => {
     setGuestEmail('');
     setNotes('');
     setSelectedSlot(null);
+    await loadSlots(selectedEventType, { preserveConfirmation: true, preferredDay: currentDay });
   };
 
   return (
@@ -153,6 +172,7 @@ export const BookingPage: React.FC = () => {
               key={et.id}
               role="button"
               tabIndex={0}
+              data-testid={`event-type-${et.id}`}
               className={`event-card ${selectedEventType?.id === et.id ? 'selected' : ''}`}
               onClick={() => void loadSlots(et)}
               onKeyDown={(e) => {
@@ -173,13 +193,13 @@ export const BookingPage: React.FC = () => {
       </section>
 
       {errorMessage && (
-        <div className="alert alert-error" role="alert">
+        <div className="alert alert-error" role="alert" data-testid="booking-error">
           {errorMessage}
         </div>
       )}
 
       {confirmedBooking && slotsData && (
-        <div className="alert alert-success" role="status">
+        <div className="alert alert-success" role="status" data-testid="booking-confirmation">
           <strong>Встреча забронирована!</strong> {confirmedBooking.eventTypeTitle} —{' '}
           {formatDayLabel(confirmedBooking.startAt, slotsData.timezone)},{' '}
           {formatTime(confirmedBooking.startAt, slotsData.timezone)}–
@@ -209,6 +229,7 @@ export const BookingPage: React.FC = () => {
                   <button
                     key={dayKey}
                     type="button"
+                    data-testid={`day-${dayKey}`}
                     className={`day-btn ${selectedDay === dayKey ? 'selected' : ''}`}
                     onClick={() => {
                       setSelectedDay(dayKey);
@@ -225,6 +246,7 @@ export const BookingPage: React.FC = () => {
                   <button
                     key={slot.startAt}
                     type="button"
+                    data-testid={`slot-${slot.startAt}`}
                     className={`slot-btn ${selectedSlot?.startAt === slot.startAt ? 'selected' : ''}`}
                     onClick={() => setSelectedSlot(slot)}
                   >

@@ -11,6 +11,15 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.sha || github.sha }}
+
+      - name: Record checked out SHA
+        run: |
+          mkdir -p artifacts
+          SHA=$(git rev-parse HEAD)
+          echo "checked_out_sha=${SHA}" | tee artifacts/head-sha.txt
+          echo "CHECKED_SHA=${SHA}" >> "$GITHUB_ENV"
 
       - uses: actions/setup-node@v4
         with:
@@ -18,6 +27,28 @@ jobs:
           cache: npm
 
       - run: npm ci
-      - run: npm run check
+      - name: Install Playwright Chromium
+        run: npx playwright install --with-deps chromium
+
+      - name: Run full checks (generate, lint, typecheck, API tests, build, browser E2E with trace)
+        run: |
+          npm run generate
+          npm run lint
+          npm run typecheck
+          npm run test
+          npm run build:client
+          npm run build:server
+          npx playwright test --trace=on
+
       - name: Verify generated API artifacts are up to date
         run: git diff --exit-code api/generated/openapi.yaml client/src/api/schema.d.ts
+
+      - name: Upload browser verification artifact with exact head SHA
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: browser-verify-${{ env.CHECKED_SHA }}
+          path: |
+            artifacts/head-sha.txt
+            test-results/
+            playwright-report/

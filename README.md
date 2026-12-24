@@ -49,6 +49,8 @@ docker run --rm -p 8080:8080 -e PORT=8080 call-booking-advanced
 ## Ограничения и безопасность
 
 - `opencode.json` запрещает файловым инструментам доступ за пределы репозитория (`external_directory: deny`) с исключением для `~/.agents/skills/*`.
+- **Публикация сессий (`share`)**: отключена — агент запускается с флагом `--archived` и без `--share`, публичные ссылки на сессии OpenCode не создаются; полные логи доступны в GitHub Actions.
+- **Лимит вызовов на PR**: в `opencode.yml` перед вызовом модели проверяется общий бюджет (`MAX_PR_RUNS=3`) по истории запусков Actions (`actions: read`, включая `issue_comment`, `pull_request_review_comment` и повторные `run_attempt`). При исчерпании агент не вызывается, а отдельный шаг публикует статус «нужен человек» с причиной `limit_exhausted`, `head SHA` и ссылкой на логи.
 - У всех агентных job заданы `timeout-minutes` и `concurrency`.
 - Секреты хранятся только в GitHub Actions Secrets (`OPENCODE_API_KEY`, `AGENT_GITHUB_TOKEN`).
 

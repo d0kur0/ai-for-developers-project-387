@@ -4,6 +4,12 @@ on:
   schedule:
     - cron: '0 6 * * *'
   workflow_dispatch:
+    inputs:
+      demo_finding:
+        description: 'Include clearly marked training finding when real audit is clean'
+        required: false
+        default: false
+        type: boolean
 
 permissions:
   contents: read
@@ -25,16 +31,36 @@ jobs:
           node-version: 24
 
       - name: Collect health and test audit report
+        env:
+          APP_URL: ${{ vars.APP_URL }}
+          DEMO_FINDING: ${{ inputs.demo_finding }}
         run: |
           mkdir -p /tmp/audit-report
           npm ci
-          npm run check > /tmp/audit-report/check.log 2>&1 || true
-          echo "Audit date: $(date -u +%Y-%m-%dT%H:%M:%SZ)" > /tmp/audit-report/summary.txt
-          if [ -n "${{ vars.APP_URL }}" ]; then
-            curl -sS -o /dev/null -w "APP_URL HTTP %{http_code}\n" "${{ vars.APP_URL }}" >> /tmp/audit-report/summary.txt || echo "APP_URL unreachable" >> /tmp/audit-report/summary.txt
-          else
-            echo "APP_URL not configured" >> /tmp/audit-report/summary.txt
-          fi
+          npx playwright install --with-deps chromium
+          npm run check > /tmp/audit-report/check.log 2>&1
+          CHECK_EXIT=$?
+          {
+            echo "Audit date: $(date -u +%Y-%m-%dT%H:%M:%SZ)"
+            echo "Repository: ${{ github.repository }}"
+            echo "Commit SHA: $(git rev-parse HEAD)"
+            echo "npm run check exit code: ${CHECK_EXIT}"
+            if [ -n "$APP_URL" ]; then
+              HTTP_CODE=$(curl -sS -o /dev/null -w "%{http_code}" "$APP_URL" || echo "000")
+              echo "APP_URL: ${APP_URL} -> HTTP ${HTTP_CODE}"
+            else
+              echo "APP_URL: not configured"
+            fi
+            if [ "$DEMO_FINDING" = "true" ]; then
+              echo ""
+              echo "[TRAINING FINDING / УЧЕБНАЯ НАХОДКА]"
+              echo "Finding ID: audit-demo-csp-header"
+              echo "Summary: (Учебный пример) На главной странице отсутствует HTTP-заголовок Content-Security-Policy."
+              echo "Recommended action: Добавить базовый middleware с заголовком Content-Security-Policy в server/src/app.ts и проверить тестом."
+              echo "Note: Явно обозначенная учебная находка для демонстрации автоматического создания issue без дублей."
+            fi
+          } > /tmp/audit-report/summary.txt
+          cat /tmp/audit-report/summary.txt
 
       - name: Upload audit report artifact
         uses: actions/upload-artifact@v4
@@ -58,4 +84,4 @@ jobs:
           OPENCODE_CONFIG_CONTENT: '{"permissions":[{"action":"question","resource":"*","effect":"deny"}]}'
         run: |
           opencode run --standalone --auto --archived --model opencode/deepseek-v4.1-flash \
-            "Прочитай /tmp/audit-report/summary.txt и /tmp/audit-report/check.log. Проверь открытые issue с меткой audit. Если есть новая проблема, создай отдельный issue с описанием проблемы, предлагаемым действием и ссылкой на прогон ${RUN_URL}. Не создавай дубликаты."
+            "Прочитай /tmp/audit-report/summary.txt и /tmp/audit-report/check.log. Проверь открытые issue с помощью gh issue list --state open --limit 50. Если в отчёте есть новая находка (включая явно обозначенную учебную находку [TRAINING FINDING]), проверь, существует ли уже открытый issue по тому же Finding ID или той же проблеме. Если такого issue ещё нет — создай отдельный issue с меткой audit (предварительно создав метку при необходимости), описанием проблемы, предлагаемым действием, указанием проверяемого приложения и ссылкой на прогон ${RUN_URL}. Если находка учебная, явно пометь в заголовке и тексте, что это учебный пример. Если issue по этой находке уже существует и новых сведений нет — НЕ создавай дубликат и НЕ оставляй повторный одинаковый комментарий; просто выведи итоговый отчёт в stdout."
