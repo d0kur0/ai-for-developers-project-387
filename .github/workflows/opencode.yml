@@ -159,9 +159,5 @@ jobs:
             DETAILS="Ошибка во время выполнения OpenCode CLI."
           fi
 
-          gh issue comment "$TARGET_NUMBER" --body "### Статус: нужен человек
-
-- **Причина остановки**: \`${REASON}\`
-- **Детали**: ${DETAILS}
-- **Head SHA**: \`${HEAD_SHA}\`
-- **Логи запуска**: ${RUN_URL}"
+          BODY=$(printf "### Статус: нужен человек\n\n- **Причина остановки**: \`%s\`\n- **Детали**: %s\n- **Head SHA**: \`%s\`\n- **Логи запуска**: %s\n" "$REASON" "$DETAILS" "$HEAD_SHA" "$RUN_URL")
+          gh issue comment "$TARGET_NUMBER" --body "$BODY"
