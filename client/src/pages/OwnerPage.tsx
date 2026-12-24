@@ -122,6 +122,8 @@ export const OwnerPage: React.FC = () => {
                   <button
                     type="button"
                     className="btn btn-danger"
+                    data-testid={`cancel-booking-${b.id}`}
+                    aria-label={`Отменить встречу ${b.eventTypeTitle} (${b.guestName})`}
                     disabled={cancellingId === b.id}
                     onClick={() => void handleCancelBooking(b.id)}
                   >
