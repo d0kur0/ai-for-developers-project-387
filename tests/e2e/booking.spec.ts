@@ -92,4 +92,95 @@ test.describe('End-to-end booking flow against real server', () => {
       await context.close();
     }
   });
+
+  test('guest books a slot, owner cancels it, and the freed slot can be booked again', async ({
+    page,
+  }) => {
+    await page.goto('/book');
+    await page.getByTestId('event-type-intro-30').click();
+
+    const targetDay = page.locator('.day-btn').nth(2);
+    await expect(targetDay).toBeVisible();
+    await targetDay.click();
+
+    const targetSlot = page.locator('.slot-btn').first();
+    await expect(targetSlot).toBeVisible();
+    const bookedSlotTestId = await targetSlot.getAttribute('data-testid');
+    expect(bookedSlotTestId).toBeTruthy();
+    await targetSlot.click();
+
+    await page.getByLabel('Ваше имя').fill('Ольга Кузнецова');
+    await page.getByLabel('Email').fill('olga@example.com');
+    await page.getByRole('button', { name: 'Подтвердить запись' }).click();
+
+    await expect(page.getByTestId('booking-confirmation')).toBeVisible();
+    await expect(page.getByTestId(bookedSlotTestId!)).toHaveCount(0);
+
+    await page.getByRole('button', { name: 'Владелец' }).click();
+    await expect(page.getByRole('heading', { name: 'Предстоящие встречи' })).toBeVisible();
+
+    const bookingRow = page.locator('.booking-row', { hasText: 'Ольга Кузнецова' });
+    await expect(bookingRow).toBeVisible();
+
+    await bookingRow.getByRole('button', { name: 'Отменить' }).click();
+    await expect(page.getByRole('status')).toContainText('Бронирование отменено');
+    await expect(bookingRow).toHaveCount(0);
+
+    // The freed slot is available again and can be booked by another guest.
+    await page.getByRole('button', { name: 'Запись' }).click();
+    await page.getByTestId('event-type-intro-30').click();
+    const dayAfterCancel = page.locator('.day-btn').nth(2);
+    await expect(dayAfterCancel).toBeVisible();
+    await dayAfterCancel.click();
+    await expect(page.getByTestId(bookedSlotTestId!)).toBeVisible();
+    await page.getByTestId(bookedSlotTestId!).click();
+
+    await page.getByLabel('Ваше имя').fill('Павел Орлов');
+    await page.getByLabel('Email').fill('pavel@example.com');
+    await page.getByRole('button', { name: 'Подтвердить запись' }).click();
+
+    await expect(page.getByTestId('booking-confirmation')).toContainText('Павел Орлов');
+  });
+
+  test('owner sees a cancellation error message and keeps the booking on server error', async ({
+    page,
+  }) => {
+    const slotsRes = await page.request.get('/api/event-types/intro-30/slots');
+    expect(slotsRes.ok()).toBeTruthy();
+    const slotsBody = (await slotsRes.json()) as { slots: { startAt: string }[] };
+    const slot = slotsBody.slots[slotsBody.slots.length - 1];
+    expect(slot).toBeTruthy();
+
+    const createRes = await page.request.post('/api/bookings', {
+      data: {
+        eventTypeId: 'intro-30',
+        guestName: 'Ирина Волкова',
+        guestEmail: 'irina@example.com',
+        startAt: slot.startAt,
+      },
+    });
+    expect(createRes.ok()).toBeTruthy();
+    const booking = (await createRes.json()) as { id: string };
+
+    await page.route(`**/api/bookings/${booking.id}`, (route) =>
+      route.fulfill({
+        status: 409,
+        contentType: 'application/json',
+        body: JSON.stringify({
+          code: 'BOOKING_NOT_CANCELLABLE',
+          message: 'Нельзя отменить уже начавшуюся или прошедшую встречу.',
+        }),
+      }),
+    );
+
+    await page.goto('/owner');
+    const bookingRow = page.locator('.booking-row', { hasText: 'Ирина Волкова' });
+    await expect(bookingRow).toBeVisible();
+    await bookingRow.getByRole('button', { name: 'Отменить' }).click();
+
+    await expect(page.getByRole('alert')).toContainText(
+      'Нельзя отменить уже начавшуюся или прошедшую встречу.',
+    );
+    await expect(bookingRow).toBeVisible();
+  });
 });
