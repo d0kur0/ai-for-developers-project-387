@@ -1,5 +1,5 @@
 name: OpenCode Agent
-run-name: "OpenCode Agent [${{ github.event.pull_request && format('PR #{0}', github.event.pull_request.number) || (github.event.issue.pull_request && format('PR #{0}', github.event.issue.number) || format('Issue #{0}', github.event.issue.number)) }}] (${{ github.event_name }})"
+run-name: "OpenCode Agent [PR #${{ github.event.pull_request.number || github.event.issue.number }}] (${{ github.event_name }})"
 
 on:
   issue_comment:
